@@ -6,24 +6,38 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Meine Bücher</title>
 <style>
-:root{--bg:#f2f2f7;--karte:#fff;--text:#111;--grau:#666;--blau:#0066d6;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#000;--karte:#1c1c1e;--text:#fff;--grau:#aaa;--blau:#4aa3ff;color-scheme:dark}}
+:root{--bg:#f4e8dd;--karte:#fffaf4;--text:#3b1f17;--grau:#7d5648;--akzent:#9c3b28;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#211210;--karte:#38211c;--text:#f7e8dc;--grau:#cda896;--akzent:#e58b6c;color-scheme:dark}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,sans-serif;
 padding:env(safe-area-inset-top) 16px calc(env(safe-area-inset-bottom) + 24px)}
 header,.zeile{display:flex;justify-content:space-between;align-items:center;gap:8px}
-button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--karte);color:var(--blau)}
-.aktiv{background:var(--blau);color:var(--bg)}
+button{font:inherit;border:0;border-radius:10px;padding:10px 14px;background:var(--karte);color:var(--akzent)}
+.aktiv{background:var(--akzent);color:var(--bg)}
 input,select,textarea{display:block;width:100%;font:inherit;padding:12px;margin-top:4px;border:0;border-radius:10px;background:var(--karte);color:var(--text)}
 label{display:block;margin:12px 0;color:var(--grau)}
 label input[type=checkbox]{display:inline;width:auto;margin-right:8px}
-nav{display:flex;gap:8px;margin-bottom:10px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .karte{display:flex;gap:12px;width:100%;text-align:left;margin-top:10px;color:var(--text)}
 small{display:block;color:var(--grau)}
-.cover{position:relative;flex:none;width:54px;aspect-ratio:2/3;background:#8a6d5a;color:#fff;border-radius:4px;overflow:hidden;font-size:11px;padding:4px;text-align:center}
+header{margin:0 -16px 14px;padding:4px 16px;background:linear-gradient(135deg,#5a2a1c,#9c3b28);color:#fff7ef}
+h1,strong{font-family:Georgia,serif}
+header button{background:#fff3e8;color:#7a2e20;font-size:20px}
+.karte,input,select{box-shadow:0 2px 6px #4a1f1426}
+progress{accent-color:var(--akzent)}
+.ring{position:relative;max-width:300px;margin:20px auto}
+.ring svg{display:block;width:100%;transform:rotate(-90deg)}
+.mitte{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.mitte strong{font-size:30px}
+.posten{display:flex;align-items:center;gap:10px;background:var(--karte);border-radius:10px;padding:12px;margin-top:8px}
+.posten span:last-child{margin-left:auto}
+.punkt{width:14px;height:14px;border-radius:50%}
+#vorschau .cover{width:120px;margin:12px auto}
+.cover{position:relative;flex:none;width:54px;aspect-ratio:2/3;background:linear-gradient(135deg,#7b3b28,#a8503a);color:#fff;border-radius:4px;overflow:hidden;font-size:11px;padding:4px;text-align:center}
 .cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #regal{display:grid;grid-template-columns:repeat(3,1fr);margin-top:16px}
-#regal button{background:none;padding:0 8px;border-bottom:12px solid #a47148;border-radius:0;margin-bottom:18px;display:flex;align-items:flex-end}
+#regal button{background:none;padding:0 8px;border-bottom:12px solid #7a3f26;border-radius:0;margin-bottom:18px;display:flex;align-items:flex-end}
 #regal .cover{width:100%}
 dialog{width:100%;max-width:100%;height:100%;max-height:100%;margin:0;border:0;padding:16px;background:var(--bg);color:var(--text)}
 progress{width:100%}
@@ -31,18 +45,20 @@ progress{width:100%}
 </head>
 <body>
 <header><h1>Meine Bücher</h1><button id="neu" aria-label="Buch hinzufügen">＋</button></header>
-<nav><button id="tabListe">Sammlung</button><button id="tabRegal">Bücherregal</button></nav>
+<nav><button id="tabListe">Sammlung</button><button id="tabRegal">Bücherregal</button><button id="tabGeld">Ausgaben</button></nav>
 <input id="suche" type="search" placeholder="Titel oder Autor suchen">
 <main id="liste"></main>
 <main id="regal"></main>
+<main id="geld"></main>
 
 <dialog id="dialog">
 <form id="form">
   <div class="zeile"><button type="button" id="zu">Abbrechen</button><button>Sichern</button></div>
-  <label>Titel<input name="titel" required></label>
-  <label>Autor<input name="autor"></label>
-  <button type="button" id="finden">Ausgaben und Preise suchen</button>
+  <label>Titel (beim Tippen erscheinen Vorschläge)<input name="titel" required autocomplete="off"></label>
   <div id="treffer"></div>
+  <div id="vorschau"></div>
+  <input type="hidden" name="bild">
+  <label>Autor<input name="autor"></label>
   <label>Art des Buches<select name="format"><option value="">Bitte wählen</option><option>Hardcover</option><option>Taschenbuch</option><option>E-Book</option><option>Andere</option></select></label>
   <label>Preis in €<input name="preis" inputmode="decimal"></label>
   <label>ISBN (für das Cover)<input name="isbn" inputmode="numeric"></label>
@@ -57,8 +73,8 @@ progress{width:100%}
 <script>
 const $ = (id) => document.getElementById(id);
 const form = $('form'), dialog = $('dialog');
-const felder = ['titel','autor','format','preis','isbn','status','seite','gesamt'];
-let buecher = [], regal = false, offen = null;
+const felder = ['titel','autor','format','preis','isbn','bild','status','seite','gesamt'];
+let buecher = [], ansicht = 'liste', offen = null;
 try { buecher = JSON.parse(localStorage.getItem('buecher')) || []; }
 catch { alert('Gespeicherte Bücher konnten nicht gelesen werden.'); }
 
@@ -71,9 +87,10 @@ function el(tag, text = '', klasse = '') {
 function cover(b) {
   const box = el('div', b.titel, 'cover');
   const isbn = (b.isbn || '').replace(/[^0-9X]/gi, '');
-  if (!isbn) return box;
-  const quellen = [`https://portal.dnb.de/opac/mvb/cover?isbn=${isbn}`,
-    `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`];
+  const quellen = isbn ? [`https://portal.dnb.de/opac/mvb/cover?isbn=${isbn}`,
+    `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`] : [];
+  if (b.bild) quellen.unshift(b.bild);
+  if (!quellen.length) return box;
   const img = el('img');
   img.alt = b.titel;
   img.onerror = () => quellen.length ? img.src = quellen.shift() : img.remove();
@@ -82,13 +99,63 @@ function cover(b) {
   return box;
 }
 
+const FARBEN = { Hardcover: '#a63d2a', Taschenbuch: '#e3a23c', 'E-Book': '#5f8a6b', Andere: '#8a6a9e' };
+const euro = (cent) => (cent / 100).toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
+const inCent = (preis = '') => {
+  let t = preis.replace(/[^\d.,]/g, '');
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  return Math.round(Number(t) * 100) || 0;
+};
+
+function ausgaben() {
+  const summen = Object.fromEntries(Object.keys(FARBEN).map((a) => [a, 0]));
+  buecher.filter((b) => b.besitz).forEach((b) =>
+    summen[b.format in FARBEN ? b.format : 'Andere'] += inCent(b.preis));
+  const arten = Object.entries(summen).filter(([, cent]) => cent > 0);
+  const gesamt = arten.reduce((summe, [, cent]) => summe + cent, 0);
+
+  const svg = (tag, werte) => {
+    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    Object.entries(werte).forEach(([k, v]) => e.setAttribute(k, v));
+    return e;
+  };
+  const bild = svg('svg', { viewBox: '0 0 100 100', 'aria-hidden': 'true' });
+  const kreis = { cx: 50, cy: 50, r: 42, fill: 'none', 'stroke-width': 13, pathLength: 100 };
+  bild.append(svg('circle', { ...kreis, stroke: 'var(--karte)' }));
+  let start = 0;
+  arten.forEach(([art, cent]) => {
+    const anteil = cent / gesamt * 100;
+    bild.append(svg('circle', { ...kreis, stroke: FARBEN[art],
+      'stroke-dasharray': `${anteil} ${100 - anteil}`, 'stroke-dashoffset': -start }));
+    start += anteil;
+  });
+
+  const ring = el('div', '', 'ring'), mitte = el('div', '', 'mitte');
+  mitte.append(el('small', 'Gesamtausgaben'), el('strong', euro(gesamt)));
+  ring.append(bild, mitte);
+  const zeilen = arten.map(([art, cent]) => {
+    const zeile = el('div', '', 'posten'), punkt = el('span', '', 'punkt');
+    punkt.style.background = FARBEN[art];
+    zeile.append(punkt, el('span', art),
+      el('span', `${euro(cent)} (${Math.round(cent / gesamt * 100)} %)`));
+    return zeile;
+  });
+  $('geld').replaceChildren(ring, ...zeilen,
+    el('small', 'Gezählt werden Bücher „Im eigenen Besitz“ mit eingetragenem Preis.'));
+}
+
 function zeigen() {
+  const regal = ansicht === 'regal', geld = ansicht === 'geld';
   const q = $('suche').value.trim().toLowerCase();
   const auswahl = buecher.filter((b) => (!regal || b.besitz) && `${b.titel} ${b.autor}`.toLowerCase().includes(q));
-  $('liste').hidden = regal;
+  $('liste').hidden = ansicht !== 'liste';
+  $('geld').hidden = !geld;
+  $('suche').hidden = geld;
+  $('tabGeld').className = geld ? 'aktiv' : '';
   $('regal').style.display = regal ? 'grid' : 'none';
-  $('tabListe').className = regal ? '' : 'aktiv';
+  $('tabListe').className = ansicht === 'liste' ? 'aktiv' : '';
   $('tabRegal').className = regal ? 'aktiv' : '';
+  if (geld) return ausgaben();
   const ziel = $(regal ? 'regal' : 'liste');
   ziel.replaceChildren(...auswahl.map((b) => {
     const knopf = el('button', '', regal ? '' : 'karte');
@@ -125,6 +192,9 @@ function oeffnen(b) {
     form.elements.besitz.checked = b.besitz;
   }
   $('weg').hidden = !b;
+  clearTimeout(timer);
+  anfrage++;
+  vorschau();
   dialog.showModal();
   dialog.scrollTop = 0;
 }
@@ -160,37 +230,73 @@ function ausgabe(r) {
   };
 }
 
-$('finden').onclick = async () => {
-  const worte = (f, index) => (form.elements[f].value.match(/[\p{L}\p{N}]+/gu) || []).map((w) => `${index}="${w}"`);
-  const titel = worte('titel', 'tit');
-  if (!titel.length) return alert('Bitte gib zuerst einen Titel ein.');
-  const ziel = $('treffer');
-  ziel.textContent = 'Suche läuft …';
-  try {
-    const antwort = await fetch('https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=MARC21-xml&maximumRecords=50&query='
-      + encodeURIComponent([...titel, ...worte('autor', 'per')].join(' and ')));
-    if (!antwort.ok) throw new Error();
-    const xml = new DOMParser().parseFromString(await antwort.text(), 'text/xml');
-    const liste = [...xml.getElementsByTagName('*')].filter((e) => e.localName === 'recordData')
-      .map(ausgabe).filter(Boolean).sort((a, b) => !!b.preis - !!a.preis);
-    ziel.replaceChildren(...liste.map(({ jahr, ...werte }) => {
-      const knopf = el('button', '', 'karte');
-      knopf.type = 'button';
-      const text = el('div');
-      text.append(el('strong', werte.titel),
-        el('small', `${werte.format}, ${werte.preis ? werte.preis + ' €' : 'ohne Preis'}`), el('small', jahr));
-      knopf.append(cover(werte), text);
-      knopf.onclick = () => {
-        Object.entries(werte).forEach(([f, w]) => form.elements[f].value = w);
-        ziel.replaceChildren();
-      };
-      return knopf;
-    }));
-    if (!liste.length) ziel.textContent = 'Nichts gefunden. Du kannst alles von Hand eintragen.';
-  } catch {
-    ziel.textContent = 'Die Suche hat nicht geklappt. Du kannst alles von Hand eintragen.';
-  }
+let timer, anfrage = 0;
+const vorschau = () => {
+  const b = Object.fromEntries(['titel','isbn','bild'].map((f) => [f, form.elements[f].value]));
+  $('vorschau').replaceChildren(...(b.isbn || b.bild ? [cover(b)] : []));
 };
+
+async function ausDNB(worte) {
+  const query = worte.map((w, i) => `tit="${w}${i === worte.length - 1 && w.length > 3 ? '*' : ''}"`).join(' and ');
+  const antwort = await fetch('https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=MARC21-xml&maximumRecords=30&query='
+    + encodeURIComponent(query));
+  if (!antwort.ok) throw new Error();
+  const xml = new DOMParser().parseFromString(await antwort.text(), 'text/xml');
+  return [...xml.getElementsByTagName('*')].filter((x) => x.localName === 'recordData')
+    .map(ausgabe).filter(Boolean).sort((a, b) => !!b.preis - !!a.preis);
+}
+
+// Ersatz ohne Preise, falls die DNB nichts liefert
+async function ausOpenLibrary(worte) {
+  const antwort = await fetch('https://openlibrary.org/search.json?limit=10&fields=title,author_name,isbn,cover_i,number_of_pages_median&q='
+    + encodeURIComponent(worte.join(' ')));
+  if (!antwort.ok) throw new Error();
+  return (await antwort.json()).docs.map((d) => ({
+    titel: d.title,
+    autor: d.author_name?.[0] || '',
+    format: '', preis: '',
+    isbn: d.isbn?.find((i) => i.startsWith('9783')) || d.isbn?.[0] || '',
+    bild: d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-L.jpg` : '',
+    gesamt: String(d.number_of_pages_median || ''),
+  }));
+}
+
+async function vorschlagen(nummer) {
+  const worte = form.elements.titel.value.match(/[\p{L}\p{N}]+/gu) || [];
+  const ziel = $('treffer');
+  if (worte.join('').length < 3) return ziel.replaceChildren();
+  ziel.textContent = 'Suche Vorschläge …';
+  let liste = [];
+  try { liste = await ausDNB(worte); } catch {}
+  let fehler = false;
+  if (!liste.length) {
+    try { liste = await ausOpenLibrary(worte); } catch { fehler = true; }
+  }
+  if (nummer !== anfrage) return; // veraltete Antwort verwerfen
+  ziel.replaceChildren(...liste.slice(0, 12).map(({ jahr, ...werte }) => {
+    const knopf = el('button', '', 'karte');
+    knopf.type = 'button';
+    const text = el('div');
+    text.append(el('strong', werte.titel), el('small', werte.autor),
+      el('small', [werte.format, werte.preis && werte.preis + ' €', jahr].filter(Boolean).join(', ')));
+    knopf.append(cover(werte), text);
+    knopf.onclick = () => {
+      anfrage++;
+      ['autor','format','preis','isbn','bild','gesamt','titel'].forEach((f) => form.elements[f].value = werte[f] || '');
+      ziel.replaceChildren();
+      vorschau();
+    };
+    return knopf;
+  }));
+  if (!liste.length) ziel.textContent = fehler ? 'Die Suche hat nicht geklappt. Du kannst alles von Hand eintragen.' : 'Keine Vorschläge. Du kannst alles von Hand eintragen.';
+}
+
+form.elements.titel.oninput = () => {
+  clearTimeout(timer);
+  const nummer = ++anfrage;
+  timer = setTimeout(() => vorschlagen(nummer), 600);
+};
+form.elements.isbn.oninput = () => { form.elements.bild.value = ''; vorschau(); };
 
 $('neu').onclick = () => oeffnen(null);
 $('zu').onclick = () => dialog.close();
@@ -200,8 +306,8 @@ $('weg').onclick = () => {
   dialog.close();
   speichern();
 };
-$('tabListe').onclick = () => { regal = false; zeigen(); };
-$('tabRegal').onclick = () => { regal = true; zeigen(); };
+['liste', 'regal', 'geld'].forEach((name) =>
+  $('tab' + name[0].toUpperCase() + name.slice(1)).onclick = () => { ansicht = name; zeigen(); });
 $('suche').oninput = zeigen;
 zeigen();
 </script>
