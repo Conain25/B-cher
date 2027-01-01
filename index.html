@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Meine Bücher</title>
+<title>Jennys Bücher App</title>
 <style>
 :root{--bg:#f4e8dd;--karte:#fffaf4;--text:#3b1f17;--grau:#7d5648;--akzent:#9c3b28;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#211210;--karte:#38211c;--text:#f7e8dc;--grau:#cda896;--akzent:#e58b6c;color-scheme:dark}}
@@ -41,10 +41,30 @@ progress{accent-color:var(--akzent)}
 #regal .cover{width:100%}
 dialog{width:100%;max-width:100%;height:100%;max-height:100%;margin:0;border:0;padding:16px;background:var(--bg);color:var(--text)}
 progress{width:100%}
+/* Modernes Design */
+body{min-height:100vh;background:linear-gradient(170deg,var(--bg) 30%,#c9664a40 70%,#7b2d4a40) fixed var(--bg)}
+header{background:linear-gradient(135deg,#3d1420,#8e2f2a 55%,#d97a45);border-radius:0 0 28px 28px;padding:12px 18px 14px;box-shadow:0 10px 24px #5a1f1e55}
+.marke{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.marke svg{width:62px;height:62px;filter:drop-shadow(0 4px 8px #0006)}
+.marke span{font:12px Georgia,serif;letter-spacing:.5px}
+header button{width:48px;height:48px;border-radius:50%;padding:0;font-size:24px}
+button{border-radius:999px;font-weight:600}
+.aktiv{background:linear-gradient(135deg,#7b2538,#c9603b);color:#fff;box-shadow:0 4px 12px #8e2f2a66}
+.karte,.posten{border-radius:18px;background:linear-gradient(135deg,var(--karte) 60%,#d97a4526);box-shadow:0 4px 14px #4a1f1422}
+input,select{border-radius:14px}
+#thalia{display:inline-block;margin:4px 0;padding:10px 16px;border-radius:999px;background:var(--karte);color:var(--akzent);font-weight:600;text-decoration:none}
+footer{text-align:center;font-size:10px;color:var(--grau);margin-top:28px;opacity:.7}
 </style>
 </head>
 <body>
-<header><h1>Meine Bücher</h1><button id="neu" aria-label="Buch hinzufügen">＋</button></header>
+<header><div class="marke">
+<svg viewBox="0 0 64 64" role="img" aria-label="JBA Logo">
+<defs><linearGradient id="lg" x2="1" y2="1"><stop stop-color="#f6c27a"/><stop offset="1" stop-color="#b8452f"/></linearGradient></defs>
+<rect x="2" y="2" width="60" height="60" rx="18" fill="url(#lg)" stroke="#fff3e8" stroke-width="2"/>
+<text x="32" y="40" text-anchor="middle" font-family="Georgia,serif" font-size="23" font-weight="bold" fill="#3d1420">JBA</text>
+<path d="M14 48q9-4 18 2q9-6 18-2" fill="none" stroke="#3d1420" stroke-width="2.5" stroke-linecap="round"/>
+</svg>
+<span>Jennys Bücher App</span></div><button id="neu" aria-label="Buch hinzufügen">＋</button></header>
 <nav><button id="tabListe">Sammlung</button><button id="tabRegal">Bücherregal</button><button id="tabGeld">Ausgaben</button></nav>
 <input id="suche" type="search" placeholder="Titel oder Autor suchen">
 <main id="liste"></main>
@@ -61,6 +81,7 @@ progress{width:100%}
   <label>Autor (grenzt die Vorschläge ein)<input name="autor" autocomplete="off"></label>
   <div id="treffer"></div>
   <label>Art des Buches<select name="format"><option value="">Bitte wählen</option><option>Hardcover</option><option>Taschenbuch</option><option>E-Book</option><option>Andere</option></select></label>
+  <a id="thalia" target="_blank" rel="noopener">Preis bei Thalia nachsehen ↗</a>
   <label>Preis in €<input name="preis" inputmode="decimal"></label>
   <label>ISBN (für das Cover)<input name="isbn" inputmode="numeric"></label>
   <label><input type="checkbox" name="besitz">Im eigenen Besitz</label>
@@ -70,6 +91,7 @@ progress{width:100%}
   <button type="button" id="weg">Buch löschen</button>
 </form>
 </dialog>
+<footer>Version 5</footer>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -233,7 +255,13 @@ function ausgabe(r) {
 }
 
 let timer, anfrage = 0;
+const thaliaLink = () => {
+  const v = (f) => form.elements[f].value.trim();
+  $('thalia').href = 'https://www.thalia.de/suche?sq=' + encodeURIComponent(v('isbn') || `${v('titel')} ${v('autor')}`.trim());
+};
+form.addEventListener('input', thaliaLink);
 const vorschau = () => {
+  thaliaLink();
   const b = Object.fromEntries(['titel','isbn','bild','ersatz'].map((f) => [f, form.elements[f].value]));
   $('vorschau').replaceChildren(...(b.isbn || b.bild || b.ersatz ? [cover(b)] : []));
 };
