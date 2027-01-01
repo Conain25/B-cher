@@ -55,10 +55,11 @@ progress{width:100%}
 <form id="form">
   <div class="zeile"><button type="button" id="zu">Abbrechen</button><button>Sichern</button></div>
   <label>Titel (beim Tippen erscheinen Vorschläge)<input name="titel" required autocomplete="off"></label>
-  <div id="treffer"></div>
   <div id="vorschau"></div>
-  <input type="hidden" name="bild">
-  <label>Autor<input name="autor"></label>
+  <input type="hidden" name="bild"><input type="hidden" name="ersatz">
+  <label>Eigenes Coverfoto<input type="file" id="foto" accept="image/*"></label>
+  <label>Autor (grenzt die Vorschläge ein)<input name="autor" autocomplete="off"></label>
+  <div id="treffer"></div>
   <label>Art des Buches<select name="format"><option value="">Bitte wählen</option><option>Hardcover</option><option>Taschenbuch</option><option>E-Book</option><option>Andere</option></select></label>
   <label>Preis in €<input name="preis" inputmode="decimal"></label>
   <label>ISBN (für das Cover)<input name="isbn" inputmode="numeric"></label>
@@ -73,7 +74,7 @@ progress{width:100%}
 <script>
 const $ = (id) => document.getElementById(id);
 const form = $('form'), dialog = $('dialog');
-const felder = ['titel','autor','format','preis','isbn','bild','status','seite','gesamt'];
+const felder = ['titel','autor','format','preis','isbn','bild','ersatz','status','seite','gesamt'];
 let buecher = [], ansicht = 'liste', offen = null;
 try { buecher = JSON.parse(localStorage.getItem('buecher')) || []; }
 catch { alert('Gespeicherte Bücher konnten nicht gelesen werden.'); }
@@ -90,6 +91,7 @@ function cover(b) {
   const quellen = isbn ? [`https://portal.dnb.de/opac/mvb/cover?isbn=${isbn}`,
     `https://covers.openlibrary.org/b/isbn/${isbn}-L.jpg?default=false`] : [];
   if (b.bild) quellen.unshift(b.bild);
+  if (b.ersatz) quellen.push(b.ersatz);
   if (!quellen.length) return box;
   const img = el('img');
   img.alt = b.titel;
@@ -232,24 +234,38 @@ function ausgabe(r) {
 
 let timer, anfrage = 0;
 const vorschau = () => {
-  const b = Object.fromEntries(['titel','isbn','bild'].map((f) => [f, form.elements[f].value]));
-  $('vorschau').replaceChildren(...(b.isbn || b.bild ? [cover(b)] : []));
+  const b = Object.fromEntries(['titel','isbn','bild','ersatz'].map((f) => [f, form.elements[f].value]));
+  $('vorschau').replaceChildren(...(b.isbn || b.bild || b.ersatz ? [cover(b)] : []));
 };
 
-async function ausDNB(worte) {
+async function ausDNB(worte, namen) {
   const query = worte.map((w, i) => `tit="${w}${i === worte.length - 1 && w.length > 3 ? '*' : ''}"`).join(' and ');
-  const antwort = await fetch('https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=MARC21-xml&maximumRecords=30&query='
-    + encodeURIComponent(query));
+  const voll = [query, ...namen.map((n) => `per="${n}"`)].filter(Boolean).join(' and ');
+  const antwort = await fetch('https://services.dnb.de/sru/dnb?version=1.1&operation=searchRetrieve&recordSchema=MARC21-xml&maximumRecords=100&query='
+    + encodeURIComponent(voll));
   if (!antwort.ok) throw new Error();
   const xml = new DOMParser().parseFromString(await antwort.text(), 'text/xml');
   return [...xml.getElementsByTagName('*')].filter((x) => x.localName === 'recordData')
     .map(ausgabe).filter(Boolean).sort((a, b) => !!b.preis - !!a.preis);
 }
 
-// Ersatz ohne Preise, falls die DNB nichts liefert
-async function ausOpenLibrary(worte) {
-  const antwort = await fetch('https://openlibrary.org/search.json?limit=10&fields=title,author_name,isbn,cover_i,number_of_pages_median&q='
-    + encodeURIComponent(worte.join(' ')));
+async function ausGoogle(worte, namen) {
+  const q = [...worte.map((w) => 'intitle:' + w), ...namen.map((n) => 'inauthor:' + n)].join(' ');
+  const antwort = await fetch('https://www.googleapis.com/books/v1/volumes?maxResults=30&q=' + encodeURIComponent(q));
+  if (!antwort.ok) throw new Error();
+  return ((await antwort.json()).items || []).map(({ volumeInfo: d }) => ({
+    titel: d.title || '',
+    autor: d.authors?.[0] || '',
+    format: '', preis: '',
+    isbn: d.industryIdentifiers?.find((i) => i.type === 'ISBN_13')?.identifier || '',
+    bild: d.imageLinks?.thumbnail?.replace('http:', 'https:') || '',
+    gesamt: String(d.pageCount || ''),
+  }));
+}
+
+async function ausOpenLibrary(worte, namen) {
+  const antwort = await fetch('https://openlibrary.org/search.json?limit=20&fields=title,author_name,isbn,cover_i,number_of_pages_median&q='
+    + encodeURIComponent([...worte, ...namen].join(' ')));
   if (!antwort.ok) throw new Error();
   return (await antwort.json()).docs.map((d) => ({
     titel: d.title,
@@ -261,19 +277,34 @@ async function ausOpenLibrary(worte) {
   }));
 }
 
+const schlicht = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
 async function vorschlagen(nummer) {
-  const worte = form.elements.titel.value.match(/[\p{L}\p{N}]+/gu) || [];
+  const zerlegen = (f) => form.elements[f].value.match(/[\p{L}\p{N}]+/gu) || [];
+  const worte = zerlegen('titel'), namen = zerlegen('autor');
   const ziel = $('treffer');
   if (worte.join('').length < 3) return ziel.replaceChildren();
   ziel.textContent = 'Suche Vorschläge …';
-  let liste = [];
-  try { liste = await ausDNB(worte); } catch {}
-  let fehler = false;
-  if (!liste.length) {
-    try { liste = await ausOpenLibrary(worte); } catch { fehler = true; }
-  }
+  const ergebnisse = await Promise.allSettled(
+    [ausDNB(worte, namen), ausGoogle(worte, namen), ausOpenLibrary(worte, namen)]);
+  const [dnb, google, offen_] = ergebnisse.map((r) => r.value || []);
+  const andere = [...google, ...offen_];
+  // Fehlende Cover aus den anderen Quellen ergänzen
+  dnb.forEach((d) => {
+    const gleich = andere.find((x) => x.bild && x.isbn === d.isbn);
+    const aehnlich = andere.find((x) => x.bild && schlicht(x.titel) === schlicht(d.titel)
+      && schlicht(x.autor) === schlicht(d.autor));
+    if (gleich) d.bild = gleich.bild;
+    else if (aehnlich) d.ersatz = aehnlich.bild;
+  });
+  const bekannt = new Set(dnb.map((d) => d.isbn));
+  const gesucht = schlicht(form.elements.titel.value);
+  const punkte = (x) => (schlicht(x.titel) === gesucht ? 4 : 0) + (x.bild || x.ersatz ? 2 : 0) + (x.preis ? 1 : 0);
+  const liste = [...dnb, ...andere.filter((x) => !x.isbn || !bekannt.has(x.isbn) && bekannt.add(x.isbn))]
+    .sort((a, b) => punkte(b) - punkte(a));
+  const fehler = ergebnisse.every((r) => r.status === 'rejected');
   if (nummer !== anfrage) return; // veraltete Antwort verwerfen
-  ziel.replaceChildren(...liste.slice(0, 12).map(({ jahr, ...werte }) => {
+  ziel.replaceChildren(...liste.slice(0, 25).map(({ jahr, ...werte }) => {
     const knopf = el('button', '', 'karte');
     knopf.type = 'button';
     const text = el('div');
@@ -282,7 +313,7 @@ async function vorschlagen(nummer) {
     knopf.append(cover(werte), text);
     knopf.onclick = () => {
       anfrage++;
-      ['autor','format','preis','isbn','bild','gesamt','titel'].forEach((f) => form.elements[f].value = werte[f] || '');
+      ['autor','format','preis','isbn','bild','ersatz','gesamt','titel'].forEach((f) => form.elements[f].value = werte[f] || '');
       ziel.replaceChildren();
       vorschau();
     };
@@ -291,12 +322,30 @@ async function vorschlagen(nummer) {
   if (!liste.length) ziel.textContent = fehler ? 'Die Suche hat nicht geklappt. Du kannst alles von Hand eintragen.' : 'Keine Vorschläge. Du kannst alles von Hand eintragen.';
 }
 
-form.elements.titel.oninput = () => {
+form.elements.titel.oninput = form.elements.autor.oninput = () => {
   clearTimeout(timer);
   const nummer = ++anfrage;
   timer = setTimeout(() => vorschlagen(nummer), 600);
 };
-form.elements.isbn.oninput = () => { form.elements.bild.value = ''; vorschau(); };
+form.elements.isbn.oninput = () => { form.elements.bild.value = form.elements.ersatz.value = ''; vorschau(); };
+
+// Foto verkleinern, damit es in den Speicher passt
+$('foto').onchange = async () => {
+  const datei = $('foto').files[0];
+  if (!datei) return;
+  try {
+    const img = new Image();
+    img.src = URL.createObjectURL(datei);
+    await img.decode();
+    const flaeche = document.createElement('canvas');
+    flaeche.width = 240;
+    flaeche.height = Math.round(240 * img.height / img.width);
+    flaeche.getContext('2d').drawImage(img, 0, 0, flaeche.width, flaeche.height);
+    form.elements.bild.value = flaeche.toDataURL('image/jpeg', 0.75);
+    URL.revokeObjectURL(img.src);
+    vorschau();
+  } catch { alert('Das Foto konnte nicht gelesen werden.'); }
+};
 
 $('neu').onclick = () => oeffnen(null);
 $('zu').onclick = () => dialog.close();
